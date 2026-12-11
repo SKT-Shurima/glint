@@ -26,8 +26,13 @@ struct GlintRootView: View {
                 case .preferences:
                     GlintSettingsView(
                         preferences: $model.preferences,
-                        launchAtLogin: model.launchAtLogin,
-                        onLaunchAtLoginChange: model.setLaunchAtLogin
+                        installedInApplications: model.installedInApplications,
+                        loginItemState: model.loginItemState,
+                        startupError: model.startupError,
+                        onLaunchAtLoginChange: model.setLaunchAtLogin,
+                        onOpenLoginItems: model.openLoginItemsSettings,
+                        onRevealApplication: model.revealApplication,
+                        onOpenApplications: model.openApplicationsFolder
                     )
                 case .help: GlintHelpView()
                 }

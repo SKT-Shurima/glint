@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import ServiceManagement
 import GlintCore
 
 /**
@@ -48,7 +47,18 @@ final class AppModel: ObservableObject {
     @Published private(set) var movingID: String?
     @Published private(set) var shortcutAvailable = false
     @Published var notice: String?
-    @Published private(set) var launchAtLogin = false
+    /**
+     * 保存最近一次系统登录项状态，待批准与已启用分别呈现。
+     */
+    @Published private(set) var loginItemState = LoginItemState.notRegistered
+    /**
+     * 仅当运行副本位于实际应用程序目录时允许新增登录启动。
+     */
+    @Published private(set) var installedInApplications = false
+    /**
+     * 在登录启动开关附近显示本次设置失败，不覆盖菜单栏操作提示。
+     */
+    @Published private(set) var startupError: String?
     @Published var preferences = GlintPreferences() {
         didSet {
             guard !isRestoringPreferences else { return }
@@ -60,6 +70,7 @@ final class AppModel: ObservableObject {
     private let bar: MenuBarController
     private let accessibility: AccessibilityAccess
     private let preferenceStore: GlintPreferenceStore
+    private let loginItems = LoginItemController()
     private var activationObserver: NSObjectProtocol?
     private var pendingMove: Task<Void, Never>?
     private var layoutVersion: UInt64 = 0
@@ -75,7 +86,7 @@ final class AppModel: ObservableObject {
 
     /**
      * 组合明确注入的存储与系统适配器，载入偏好并连接运行事件。
-     * 载入期间不保存偏好；首次运行等待用户启用，已有配置只在受支持系统恢复管理。
+     * 载入期间不保存偏好；未安装副本先显示安装设置，已有配置只在受支持系统恢复管理。
      */
     init(
         preferenceStore: GlintPreferenceStore,
@@ -106,9 +117,11 @@ final class AppModel: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            self?.refreshStartupSettings()
             self?.refresh()
         }
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        refreshStartupSettings()
+        if !installedInApplications { page = .preferences }
         applyPreferences()
         refresh()
         if preferences.enabledOnLaunch && compatibility.canManageMenuBar {
@@ -312,21 +325,60 @@ final class AppModel: ObservableObject {
     }
 
     /**
-     * 根据明确的开关操作注册或移除开机启动。
-     * 系统拒绝或要求用户批准时显示真实状态，不把未生效的配置显示为开启。
+     * 从系统重新读取安装位置和登录项状态，启动及切回窗口时触发。
+     * 系统状态改变时清理过期的设置错误，不自动恢复被用户关闭的登录项。
+     */
+    func refreshStartupSettings() {
+        installedInApplications = InstallationLocation.isInstalled(
+            applicationURL: Bundle.main.bundleURL,
+            applicationDirectories: FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
+        )
+        let state = loginItems.state
+        if state != loginItemState { startupError = nil }
+        loginItemState = state
+    }
+
+    /**
+     * 根据明确的开关操作注册或移除登录启动，失败后仍重新核对真实状态。
+     * 先要求将应用放入应用程序目录，避免注册下载目录或只读安装镜像中的副本。
      */
     func setLaunchAtLogin(_ value: Bool) {
-        do {
-            if value {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-            if value && !launchAtLogin { notice = "请在系统设置的“登录项与扩展”中允许 Glint 后台启动。" }
-        } catch {
-            notice = "开机启动没有生效：\(error.localizedDescription)"
+        refreshStartupSettings()
+        startupError = nil
+        guard !value || installedInApplications else {
+            startupError = "请先将 Glint 拖入“应用程序”，从那里重新打开后再开启登录启动。"
+            return
         }
+        defer { refreshStartupSettings() }
+        do {
+            try loginItems.setEnabled(value)
+        } catch {
+            startupError = "登录启动设置未完成：\(error.localizedDescription)"
+        }
+    }
+
+    /**
+     * 打开系统登录项页面，让用户批准等待中的请求或查看实际登记。
+     * 返回 Glint 时由激活事件刷新状态，不轮询或覆盖系统选择。
+     */
+    func openLoginItemsSettings() {
+        loginItems.openSettings()
+    }
+
+    /**
+     * 在访达选中当前运行的 Glint，帮助从安装镜像或下载目录完成拖放安装。
+     * 只显示文件，不复制、覆盖或删除任何已有应用。
+     */
+    func revealApplication() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+
+    /**
+     * 打开系统应用程序目录，作为安装和重新打开 Glint 的明确入口。
+     * 不启动安装镜像中的副本，也不改变用户已有的应用文件。
+     */
+    func openApplicationsFolder() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications", isDirectory: true))
     }
 
     /**

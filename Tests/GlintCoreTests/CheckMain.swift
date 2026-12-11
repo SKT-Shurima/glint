@@ -15,6 +15,7 @@ struct CommandLineChecks {
         let storage = GlintPreferenceStoreTests()
         let compatibility = MacOSCompatibilityTests()
         let geometry = MenuBarGeometryTests()
+        let installation = InstallationLocationTests()
         let checks: [(String, () throws -> Void)] = [
             ("旧偏好补齐新字段并保留图标归属", suite.testOlderPreferencesReceiveNewDefaultsWithoutLosingAssignments),
             ("超宽屏与异常尺寸不会超出原生状态项上限", suite.testUltraWideAndInvalidScreensCannotExceedAppKitLengthLimit),
@@ -41,7 +42,12 @@ struct CommandLineChecks {
             ("不支持的系统给出版本说明而非误导授权", compatibility.testUnsupportedSystemExplainsVersionRatherThanRequestingPermissions),
             ("刘海屏使用实际可见窗口位置", geometry.testVisibleNotchedScreenUsesTheActualWindowFrame),
             ("外接屏离屏副本不能成为拖放目标", geometry.testOffscreenReplicasAndWrongVerticalCoordinatesCannotBeUsed),
-            ("无效坐标不能用于拖放", geometry.testInvalidCoordinatesCannotBecomeDragDestinations)
+            ("无效坐标不能用于拖放", geometry.testInvalidCoordinatesCannotBecomeDragDestinations),
+            ("系统及当前用户的应用程序目录可用", installation.testSystemAndCurrentUserApplicationsAreAccepted),
+            ("相似目录名及目录本身不算安装", installation.testSimilarDirectoryNamesAndTheRootItselfAreRejected),
+            ("下载、磁盘镜像及其他用户目录不能注册启动", installation.testDownloadsDiskImagesAndOtherUsersAreRejected),
+            ("规范化路径不能越出应用程序目录", installation.testNormalizedPathsCannotEscapeTheApplicationsDirectory),
+            ("指向外部应用的符号链接不算安装", installation.testSymbolicLinksToAnExternalAppAreRejected)
         ]
         for (name, run) in checks { try run(); print("PASS \(name)") }
         print("\(checks.count) 项检查通过")

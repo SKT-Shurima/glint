@@ -8,12 +8,55 @@ import GlintCore
  */
 struct GlintSettingsView: View {
     @Binding var preferences: GlintPreferences
-    let launchAtLogin: Bool
+    let installedInApplications: Bool
+    let loginItemState: LoginItemState
+    let startupError: String?
     let onLaunchAtLoginChange: (Bool) -> Void
+    let onOpenLoginItems: () -> Void
+    let onRevealApplication: () -> Void
+    let onOpenApplications: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
+                GlintSettingsPanel("安装与启动") {
+                    settingsRow("安装位置") {
+                        Label(installedInApplications ? "已安装到应用程序" : "尚未安装到应用程序",
+                              systemImage: installedInApplications ? "checkmark.circle" : "folder")
+                            .foregroundColor(installedInApplications ? GlintAppearance.accent : .secondary)
+                    }
+                    if !installedInApplications {
+                        Text("请将 Glint 拖入“应用程序”，从那里重新打开，再设置登录启动。")
+                            .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            Button("在访达中显示 Glint", action: onRevealApplication)
+                            Button("打开应用程序", action: onOpenApplications)
+                        }.buttonStyle(GlintButtonStyle())
+                    }
+                    Divider().opacity(0.5)
+                    settingsRow("登录时打开 Glint") {
+                        Toggle("登录时打开 Glint", isOn: Binding(
+                            get: { installedInApplications && loginItemState.isRegistered }, set: onLaunchAtLoginChange
+                        )).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                            .disabled(!installedInApplications)
+                    }
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(installedInApplications ? loginItemState.title : "安装后可设置")
+                                .font(.system(size: 12, weight: .medium))
+                            Text(installedInApplications ? loginItemState.detail : "请先完成拖放安装，再从“应用程序”中的 Glint 开启登录启动。")
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        Button(loginItemState == .requiresApproval ? "前往允许" : "系统登录项", action: onOpenLoginItems)
+                            .buttonStyle(GlintButtonStyle())
+                    }
+                    if let error = startupError {
+                        Text(error).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("glint.startup-error")
+                    }
+                }
                 GlintSettingsPanel("显示与隐藏") {
                     settingsRow("自动隐藏") {
                         Picker("自动隐藏", selection: $preferences.autoHideDelay) {
@@ -29,7 +72,6 @@ struct GlintSettingsView: View {
                     settingsRow("切换快捷键") { Text("⌃ ⌥ 空格").foregroundColor(.secondary) }
                 }
                 GlintSettingsPanel("通用") {
-                    settingsToggle("登录时打开 Glint", isOn: Binding(get: { launchAtLogin }, set: { onLaunchAtLoginChange($0) }))
                     settingsRow("窗口外观") {
                         Picker("窗口外观", selection: $preferences.appearance) {
                             Text("跟随系统").tag("system")
